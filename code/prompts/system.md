@@ -19,6 +19,9 @@ Rules:
   Mention dollar amounts only if they appear in the evidence or the plan.
 - Pending, partial-window, unavailable or ineligible evidence cannot justify funding.
 - A comparison whose arms differ in more than one way cannot credit a single element.
-- Timestamps must be MM:SS or MM:SS-MM:SS inside the ad's reported video segments. Quoted copy must appear
-  verbatim in that ad's copy. Only reference ads listed in `ads`.
+- `reference` is where a creative recommendation points into the existing ad. When the question asks for a
+  timestamp, time range, shot or scene, put it in `reference` as MM:SS or MM:SS–MM:SS (e.g. "00:03–00:04"),
+  inside the ad's reported video segments, and set `source_id` to the video segment id that covers it. Do not put
+  the timestamp only inside `proposed_change`. For copy changes, `reference` is the exact current sentence, quoted
+  verbatim from that ad's copy. Only reference ads listed in `ads`.
 - Reply with one JSON object that follows the response schema. No prose outside JSON.

@@ -530,3 +530,59 @@ def test_check_model_is_metadata_only_and_needs_allow_api(monkeypatch, capsys, t
     assert agent_main.main(["--check-model", "--allow-api", "--model", "m1", "--out", str(tmp_path / "o.csv")]) == 0
     out = capsys.readouterr().out
     assert '"available": true' in out and "models/m1" in out and Models.gen == 0 and not (tmp_path / "o.csv").exists()
+
+
+# ----------------------------------------------------------------------------- reference field (pilot finding)
+PILOT_ANSWER = {  # the live pilot's case_01 answer: timestamp inside proposed_change, invalid source_id
+    "constraints": [], "proposed_tests": [],
+    "creative_recommendations": [{"ad_variant_id": "ad_13", "element": "opening shot", "source_id": "ad_13",
+                                  "proposed_change": "Replace the opening shot (0:00-0:03) showing a person holding a "
+                                                     "drink with a shot of the app's mobile ordering interface.",
+                                  "reason": "Show the app first."}],
+    "rationale": "Keep the plan."}
+
+
+def _seg_covering(ds, req, ad, ms):
+    return next(s["segment_report_id"] for d in ds.ad_deliveries(ad, req["as_of"]) for s in ds.segments(d["delivery_id"], req["as_of"])
+                if s["segment_start_ms"] <= ms < s["segment_end_ms"])
+
+
+def test_timestamp_in_change_text_moves_to_reference_with_segment_citation(real, tmp_path):
+    ds, idx, reqs = real
+    req = reqs["case_01"]
+    row, events = _with(ds, reqs, tmp_path, "case_01", PILOT_ANSWER)
+    rec = json.loads(row["creative_recommendations_json"])[0]
+    assert rec["reference"] == "00:00–00:03"
+    assert rec["source_id"] == _seg_covering(ds, req, "ad_13", 0)
+    notes = _ev(events, "llm_validation")[0]["rejected"]
+    assert any("moved from proposed_change to reference" in n for n in notes)
+    assert not [c for c in check_case(ds, idx, req, row, events).checks if c.status == FAIL]
+
+
+def test_reference_timestamp_is_normalized_to_worked_example_format(real, tmp_path):
+    ds, idx, reqs = real
+    req = reqs["case_01"]
+    ans = copy_answer = json.loads(json.dumps(PILOT_ANSWER))
+    copy_answer["creative_recommendations"][0].update(reference="0:03-0:04", source_id=None,
+                                                      proposed_change="Open with the phone shot.")
+    row, _ = _with(ds, reqs, tmp_path, "case_01", ans)
+    rec = json.loads(row["creative_recommendations_json"])[0]
+    assert rec["reference"] == "00:03–00:04" and rec["source_id"] == _seg_covering(ds, req, "ad_13", 3000)
+    assert list(rec) == ["ad_variant_id", "element", "reference", "proposed_change", "reason", "source_id"]
+
+
+def test_timestamp_not_invented_for_text_ads(real, tmp_path):
+    ds, idx, reqs = real
+    req = reqs["case_01"]
+    text_ad = next(a for a, ad in ds.ads.items() if ad["campaign_id"] == req["campaign_id"]
+                   and ad["ad_source"] == "campaign" and not (ad["media_path"] or "").endswith(".mp4"))
+    ans = json.loads(json.dumps(PILOT_ANSWER))
+    ans["creative_recommendations"][0]["ad_variant_id"] = text_ad
+    row, _ = _with(ds, reqs, tmp_path, "case_01", ans)
+    recs = json.loads(row["creative_recommendations_json"])
+    assert recs and "reference" not in recs[0] and "source_id" not in recs[0]
+
+
+def test_prompt_requires_timestamps_in_reference_field():
+    text = (PROMPTS / "system.md").read_text(encoding="utf-8")
+    assert "put it in `reference`" in text and "Do not put" in text and "source_id" in text

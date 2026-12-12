@@ -198,6 +198,22 @@ def render(prompts_dir: Path, pack: dict) -> tuple[str, str]:
 
 # ----------------------------------------------------------------------------- validation
 _TS = re.compile(r"(\d{1,2}):(\d{2})(?:\.(\d))?")
+_TS_SPAN = re.compile(r"(\d{1,2}:\d{2}(?:\.\d)?)(?:\s*(?:-|–|—|to)\s*(\d{1,2}:\d{2}(?:\.\d)?))?")
+
+
+def _fmt_ts(ms: int) -> str:
+    sec, tenth = divmod(ms, 1000)
+    out = f"{sec // 60:02d}:{sec % 60:02d}"
+    return out + (f".{tenth // 100}" if tenth else "")
+
+
+def _canonical_span(text: str) -> str | None:
+    """First MM:SS or MM:SS–MM:SS in ``text`` in the worked-example format ("00:03–00:04"), else None."""
+    m = _TS_SPAN.search(text or "")
+    if not m:
+        return None
+    parts = [_fmt_ts(_ts_ms(x)[0]) for x in m.groups() if x]
+    return "–".join(parts)
 _MONEY = re.compile(r"\$\s?(\d[\d,]*(?:\.\d+)?)")
 
 
@@ -280,15 +296,23 @@ def check_creative(ds, req, pack, recs: list[CreativeRec]) -> tuple[list[dict], 
         ad = ds.ads[r.ad_variant_id]
         rec: dict[str, Any] = {"ad_variant_id": r.ad_variant_id, "element": r.element.strip()}
         ref = (r.reference or "").strip()
+        is_video = (ad.get("media_path") or "").endswith(".mp4")
+        if not ref and is_video and _canonical_span(r.proposed_change):
+            # The model put the requested timestamp inside the change text: the contract wants it in `reference`.
+            ref = _canonical_span(r.proposed_change)
+            notes.append(f"{r.ad_variant_id}: timestamp moved from proposed_change to reference ({ref})")
+        segs = [s for d in ds.ad_deliveries(r.ad_variant_id, req["as_of"]) for s in ds.segments(d["delivery_id"], req["as_of"])]
+        ts: list[int] = []
         if ref:
             ts = _ts_ms(ref)
             if ts:
-                ends = [s["segment_end_ms"] for d in ds.ad_deliveries(r.ad_variant_id, req["as_of"])
-                        for s in ds.segments(d["delivery_id"], req["as_of"])]
-                if not (ad.get("media_path") or "").endswith(".mp4"):
-                    notes.append(f"{r.ad_variant_id}: timestamp dropped (ad has no video)"); ref = ""
+                ends = [s["segment_end_ms"] for s in segs]
+                if not is_video:
+                    notes.append(f"{r.ad_variant_id}: timestamp dropped (ad has no video)"); ref = ""; ts = []
                 elif ends and max(ts) > max(ends) + 50:
-                    notes.append(f"{r.ad_variant_id}: timestamp {ref} dropped (beyond the reported video)"); ref = ""
+                    notes.append(f"{r.ad_variant_id}: timestamp {ref} dropped (beyond the reported video)"); ref = ""; ts = []
+                elif _canonical_span(ref) and _TS_SPAN.fullmatch(ref.strip().strip('"')):
+                    ref = _canonical_span(ref)          # pure timestamp -> worked-example format
             elif any(k in rec["element"].lower() for k in ("copy", "sentence", "headline", "caption", "line", "text")):
                 if _norm(ref).strip('"') not in _norm(ad.get("ad_copy")):
                     notes.append(f"{r.ad_variant_id}: quoted copy dropped (not in the served copy)"); ref = ""
@@ -297,11 +321,15 @@ def check_creative(ds, req, pack, recs: list[CreativeRec]) -> tuple[list[dict], 
         rec["proposed_change"] = r.proposed_change.strip()
         if r.reason:
             rec["reason"] = r.reason.strip()
-        if r.source_id:
-            if r.source_id in seg_ids:
-                rec["source_id"] = r.source_id
-            else:
-                notes.append(f"{r.ad_variant_id}: source_id {r.source_id} dropped (not in the case evidence)")
+        covering = [s["segment_report_id"] for s in segs if s["segment_report_id"] in seg_ids
+                    and ts and s["segment_start_ms"] <= ts[0] < s["segment_end_ms"]]
+        if r.source_id and r.source_id in seg_ids and (not ts or r.source_id in covering or not covering):
+            rec["source_id"] = r.source_id
+        else:
+            if r.source_id:
+                notes.append(f"{r.ad_variant_id}: source_id {r.source_id} dropped (not the case segment for this reference)")
+            if covering:
+                rec["source_id"] = covering[0]          # cite the reported segment that contains the reference
         out.append(rec)
     return out, notes
 
