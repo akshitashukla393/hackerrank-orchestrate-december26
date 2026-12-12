@@ -552,8 +552,9 @@ def test_timestamp_in_change_text_moves_to_reference_with_segment_citation(real,
     req = reqs["case_01"]
     row, events = _with(ds, reqs, tmp_path, "case_01", PILOT_ANSWER)
     rec = json.loads(row["creative_recommendations_json"])[0]
-    assert rec["reference"] == "00:00–00:03"
-    assert rec["source_id"] == _seg_covering(ds, req, "ad_13", 0)
+    # moved out of proposed_change, then (opening edit) pointed at the later shot being moved forward
+    assert rec["reference"] == "00:03–00:04"
+    assert rec["source_id"] == _seg_covering(ds, req, "ad_13", 3000)
     notes = _ev(events, "llm_validation")[0]["rejected"]
     assert any("moved from proposed_change to reference" in n for n in notes)
     assert not [c for c in check_case(ds, idx, req, row, events).checks if c.status == FAIL]

@@ -24,10 +24,14 @@ from .output import num
 
 PROMPT_FILES = ("system.md", "case.md")
 
-ASK_TEST = re.compile(r"\b(propose|recommend|draft|sketch|design|specify|suggest|plan)\b[^.?]*\b(test|comparison|experiment|a/b)\b"
+# Explicit requests only: a deliverable is produced when the question asks for it in so many words, never
+# because an isolated word such as "creative" or "copy" appears (calibrated: exactly the 7 worked samples that
+# carry a creative recommendation or a proposed test match, and no other sample does).
+ASK_TEST = re.compile(r"\b(propose|recommend|draft|sketch|design|specify|suggest)\b[^.?]*\b(test|comparison|experiment|a/b)\b"
                       r"|\bfollow-up\b|\btestable\b|\bexperiment\b|\bhow would you test\b|\bwhat to test\b|\btest a single\b", re.I)
-ASK_CREATIVE = re.compile(r"\b(creative|rewrite|edit|timestamp|opening|copy line|headline|caption|sentence|still|frame|"
-                          r"thumbnail|cut|scene|shot)\b", re.I)
+ASK_CREATIVE = re.compile(r"\b(creative brief|new creative|opening edit|single (?:opening|creative) edit|rewrite|"
+                          r"testable sentence|timestamp|cut that opens|recommend a (?:single )?(?:opening|edit))\b", re.I)
+ASK_OPENING = re.compile(r"\bopening\b", re.I)
 ASK_INTERPRET = re.compile(r"\b(unless|except|only|first|before|after|priority|prefer|closed|pause|hold|skip|exclude|"
                            r"without|instead|cannot|can't|don't|do not|no more than|at most|explain|why|which)\b", re.I)
 
@@ -140,6 +144,12 @@ def _short(s: str | None, n: int) -> str | None:
     return s if len(s) <= n else s[: n - 1] + "…"
 
 
+def _cta_rate(s: dict) -> float | None:
+    if s.get("cta_clicks") is None or not s.get("playbacks_at_start"):
+        return None
+    return round(100.0 * s["cta_clicks"] / s["playbacks_at_start"], 2)
+
+
 def build_pack(ds, req: dict, ev: dict, res: dict, comps: list[dict]) -> dict:
     pairs = []
     for p in ev["pairs"]:
@@ -168,7 +178,8 @@ def build_pack(ds, req: dict, ev: dict, res: dict, comps: list[dict]) -> dict:
             segs.append({"id": s["segment_report_id"], "ad_id": ad_id, "delivery_id": did,
                          "start_ms": s["segment_start_ms"], "end_ms": s["segment_end_ms"],
                          "plays_start": s["playbacks_at_start"], "plays_end": s["playbacks_at_end"],
-                         "cta_clicks": s["cta_clicks"]})
+                         "cta_clicks": s["cta_clicks"],
+                         "cta_per_100_plays_at_start": _cta_rate(s)})
     comp_view = [{"comparison_id": c["comparison_id"], "arms": c["arms"], "varied": c["varied"],
                   "isolates_single_element": c["isolates_single_element"], "finding": _short(c["finding"], 500),
                   "integrity_issues": c.get("integrity_issues", [])} for c in comps if c["status"] == "analyzed"]
@@ -231,6 +242,27 @@ def _allowed_numbers(pack: dict, extra: list[float]) -> set[float]:
     return vals | {round(float(x), 2) for x in extra if x is not None}
 
 
+# A blocking constraint must come from an operational instruction (market closed, out of slots, a stated dollar
+# cap ...). Python alone judges the client's metric limits, so threshold language cannot block a placement.
+_OPERATIONAL = re.compile(r"\b(closed|out of|run out|ran out|no remaining|no more|sold out|unavailable|paused?|stopped|"
+                          r"stop|do not book|don't book|not book|skip|exclude|cannot (?:book|run|take)|can't (?:book|run|take)|"
+                          r"only book|at most|no more than|up to|support|cap|capped|limited to|reserve)\b", re.I)
+_THRESHOLD = re.compile(r"\b(floor|threshold|exactly at|at or (?:below|above)|rate|percent|rejection|rejects?|"
+                        r"pass(?:es|ed)?|fail(?:s|ed)?|meets?|quality|eligible|ineligible)\b|%", re.I)
+_ZERO_OK = re.compile(r"\b(closed|out of|run out|ran out|no remaining|no more|sold out|unavailable|paused?|stopped|"
+                      r"do not book|don't book|not book|cannot (?:book|run|take)|can't (?:book|run|take))\b", re.I)
+
+
+def _blocks_fundable(c: "Constraint", ev: dict) -> bool:
+    """Would this constraint remove or shrink a placement that currently passes every client limit?"""
+    pairs = [p for p in ev["pairs"] if not p.fundable_reason()]
+    if c.kind in ("exclude_pair", "cap_pair"):
+        return any(p.key == (c.scope_id, c.ad_id) for p in pairs)
+    if c.kind in ("exclude_scope", "cap_scope"):
+        return any(p.scope_id == c.scope_id for p in pairs)
+    return bool(pairs)
+
+
 def check_constraints(ds, req, ev, items: list[Constraint]) -> tuple[list[Constraint], list[str]]:
     texts = [req["question"]] + [p.ad_limit_reason for p in ev["pairs"] if p.ad_limit_reason]
     scopes = {s["scope_id"]: s for s in ev["scopes"]}
@@ -262,6 +294,22 @@ def check_constraints(ds, req, ev, items: list[Constraint]) -> tuple[list[Constr
             if not any(m and _norm(m) in q for m in mentions) and not (limit_text and q in limit_text):
                 rejected.append(f"{c.kind}: quote does not name the targeted ad or market")
                 continue
+        if _blocks_fundable(c, ev):
+            if _THRESHOLD.search(c.quote) and not _ZERO_OK.search(c.quote):
+                rejected.append(f"{c.kind}: quote is about the client's metric limit; Python applies the operator "
+                                f"exactly, so it cannot block a placement that passes")
+                continue
+            if not _OPERATIONAL.search(c.quote):
+                rejected.append(f"{c.kind}: quote is not an operational booking instruction")
+                continue
+            if c.kind in ("cap_pair", "cap_scope") and c.amount_usd:
+                stated = {round(float(m.replace(",", "")), 2) for m in _MONEY.findall(c.quote)}
+                if round(float(c.amount_usd), 2) not in stated:
+                    rejected.append(f"{c.kind}: cap ${c.amount_usd} is not stated in the quote")
+                    continue
+            elif c.kind in ("cap_pair", "cap_scope") and not _ZERO_OK.search(c.quote):
+                rejected.append(f"{c.kind}: a $0 cap needs a closed/out-of-stock style instruction")
+                continue
         ok.append(c)
     return ok, rejected
 
@@ -285,6 +333,13 @@ def apply_constraints(spec, items: list[Constraint]):
     return spec
 
 
+def _later_shot(pack: dict, ad_id: str) -> dict | None:
+    """The later segment with the strongest CTA clicks per 100 playbacks at start: the shot to move forward."""
+    segs = [s for s in pack["video_segments"] if s["ad_id"] == ad_id and s["start_ms"] > 0
+            and s.get("cta_per_100_plays_at_start") is not None]
+    return max(segs, key=lambda s: (s["cta_per_100_plays_at_start"], -s["start_ms"])) if segs else None
+
+
 def check_creative(ds, req, pack, recs: list[CreativeRec]) -> tuple[list[dict], list[str]]:
     allowed_ads = {a["ad_id"] for a in pack["ads"] if a["source"] == "campaign"}
     seg_ids = {s["id"] for s in pack["video_segments"]}
@@ -303,6 +358,7 @@ def check_creative(ds, req, pack, recs: list[CreativeRec]) -> tuple[list[dict], 
             notes.append(f"{r.ad_variant_id}: timestamp moved from proposed_change to reference ({ref})")
         segs = [s for d in ds.ad_deliveries(r.ad_variant_id, req["as_of"]) for s in ds.segments(d["delivery_id"], req["as_of"])]
         ts: list[int] = []
+        copy_ref = False
         if ref:
             ts = _ts_ms(ref)
             if ts:
@@ -313,9 +369,18 @@ def check_creative(ds, req, pack, recs: list[CreativeRec]) -> tuple[list[dict], 
                     notes.append(f"{r.ad_variant_id}: timestamp {ref} dropped (beyond the reported video)"); ref = ""; ts = []
                 elif _canonical_span(ref) and _TS_SPAN.fullmatch(ref.strip().strip('"')):
                     ref = _canonical_span(ref)          # pure timestamp -> worked-example format
+                if ref and ts and ts[0] == 0 and ASK_OPENING.search(req["question"]):
+                    later = _later_shot(pack, r.ad_variant_id)
+                    if later:   # an opening edit moves a later shot forward: point at that shot, not the current opening
+                        ref = f"{_fmt_ts(later['start_ms'])}–{_fmt_ts(later['end_ms'])}"
+                        ts = [later["start_ms"], later["end_ms"]]
+                        notes.append(f"{r.ad_variant_id}: reference moved from the current opening to the later shot "
+                                     f"{ref} ({later['id']}, {later['cta_per_100_plays_at_start']} CTA clicks per 100 plays)")
             elif any(k in rec["element"].lower() for k in ("copy", "sentence", "headline", "caption", "line", "text")):
                 if _norm(ref).strip('"') not in _norm(ad.get("ad_copy")):
                     notes.append(f"{r.ad_variant_id}: quoted copy dropped (not in the served copy)"); ref = ""
+                else:
+                    copy_ref = True
         if ref:
             rec["reference"] = ref
         rec["proposed_change"] = r.proposed_change.strip()
@@ -330,11 +395,47 @@ def check_creative(ds, req, pack, recs: list[CreativeRec]) -> tuple[list[dict], 
                 notes.append(f"{r.ad_variant_id}: source_id {r.source_id} dropped (not the case segment for this reference)")
             if covering:
                 rec["source_id"] = covering[0]          # cite the reported segment that contains the reference
+            elif copy_ref:
+                rec["source_id"] = r.ad_variant_id      # quoted copy is cited to the ad record it comes from
         out.append(rec)
     return out, notes
 
 
-def check_test(req, ev, tests: list[ProposedTest], rollout: float) -> tuple[list[dict], list[str]]:
+GENERIC_ELEMENTS = {"copy", "ad copy", "the copy", "creative", "the creative", "video", "image", "visual", "visuals",
+                    "media", "text", "message", "messaging", "content", "ad", "the ad", "asset", "variant"}
+_STOP = {"the", "and", "with", "for", "image", "video", "copy", "media", "attachment", "creative", "served", "changed",
+         "element", "shown", "ad", "ads", "still", "frame", "version", "current", "new", "variant", "arm"}
+
+
+def _tokens(text: str) -> set[str]:
+    return {w[:-1] if w.endswith("s") and len(w) > 3 else w for w in re.findall(r"[a-z]{3,}", (text or "").lower())} - _STOP
+
+
+def isolation_error(req: dict, comps: list[dict], test_text: str) -> str | None:
+    """If a completed comparison changed several elements and the question names some of them (e.g. "single-cup
+    framing"), a follow-up test must vary a named element, not one the question does not name (e.g. flavor)."""
+    q = _tokens(req["question"])
+    tt = _tokens(test_text)
+    for c in comps:
+        if c.get("status") != "analyzed" or c.get("isolates_single_element") or len(c.get("varied", [])) < 2:
+            continue
+        toks = [_tokens(v.split(":", 1)[-1]) for v in c["varied"]]
+        common = set.intersection(*toks) if toks else set()
+        dist = [t - common for t in toks]
+        named = [i for i, t in enumerate(dist) if t & q]
+        unnamed = [i for i, t in enumerate(dist) if not (t & q)]
+        if not named or not unnamed:
+            continue
+        hits_named = any(dist[i] & tt for i in named)
+        hits_unnamed = [c["varied"][i] for i in unnamed if dist[i] & tt]
+        if hits_unnamed and not hits_named:
+            return (f"proposed test varies {hits_unnamed[0]!r}, but the question asks to isolate "
+                    f"{', '.join(repr(c['varied'][i]) for i in named)} ({c['comparison_id']} changed both)")
+    return None
+
+
+def check_test(req, ev, tests: list[ProposedTest], rollout: float, comps: list[dict] | None = None,
+               creative: list[dict] | None = None) -> tuple[list[dict], list[str]]:
     notes, out = [], []
     for t in tests[:1]:
         arms = [a.strip() for a in t.arms if a.strip()]
@@ -343,6 +444,16 @@ def check_test(req, ev, tests: list[ProposedTest], rollout: float) -> tuple[list
             notes.append(f"proposed test dropped: {len(arms)} arms (need exactly 2)"); continue
         if len(varied) != 1:
             notes.append(f"proposed test dropped: varies {len(varied)} elements (need exactly 1)"); continue
+        if varied[0].lower().strip(" .") in GENERIC_ELEMENTS:
+            specific = [r["element"] for r in (creative or []) if r["element"].lower().strip(" .") not in GENERIC_ELEMENTS]
+            if specific:
+                notes.append(f"generic test variable {varied[0]!r} replaced by the specific element {specific[0]!r}")
+                varied = [specific[0]]
+            else:
+                notes.append(f"test variable {varied[0]!r} is generic; no specific element was identified")
+        err = isolation_error(req, comps or [], " ".join(varied + arms))
+        if err:
+            notes.append("proposed test dropped: " + err); continue
         c: dict[str, Any] = {"status": "proposed", "comparison_id": None, "arms": arms, "varied": varied,
                              "held_fixed": [h.strip() for h in t.held_fixed if h.strip()][:10],
                              "decision_rule": " ".join(t.decision_rule.split())}
@@ -353,6 +464,36 @@ def check_test(req, ev, tests: list[ProposedTest], rollout: float) -> tuple[list
             c.update({"estimated_cost_usd": num(est), "available_for_test_usd": num(avail), "fits_budget": est <= avail + 1e-9})
         out.append(c)
     return out, notes
+
+
+def test_arithmetic(req: dict, ev: dict, rollout: float) -> list[float]:
+    """Amounts a rationale may state that follow from the stated test prices: per-arm and total cost, the balance
+    after rollout, what each arm could afford, and the headroom or shortfall between cost and balance."""
+    budget = float(req["budget_usd"])
+    avail = round(budget - rollout, 2)
+    vals = [avail]
+    pr = ev.get("pricing")
+    if pr:
+        arms, per, fees = pr["arms"], pr["per_arm_usd"], pr["fees_usd"]
+        est = per * arms + fees
+        vals += [per, fees, est, abs(avail - est), avail - fees, (avail - fees) / arms if arms else None,
+                 abs((avail - fees) / arms - per) if arms else None, abs(avail - est) / arms if arms else None]
+    return [round(v, 2) for v in vals if v is not None]
+
+
+def derive_creative(pack: dict, test: dict, raw: "ProposedTest", res: dict) -> dict | None:
+    """A requested test always changes one element of one ad; when the model gave the test but no creative
+    recommendation, state that element as the recommendation (no new facts: taken from the validated test)."""
+    campaign = {a["ad_id"] for a in pack["ads"] if a["source"] == "campaign"}
+    ad = raw.ad_variant_id if raw.ad_variant_id in campaign else None
+    if ad is None:
+        funded = sorted({a for _, a, _ in res["chosen"].allocations} & campaign)
+        ad = funded[0] if len(funded) == 1 else None
+    if ad is None:
+        return None
+    return {"ad_variant_id": ad, "element": test["varied"][0],
+            "proposed_change": f"Test {test['arms'][1]} against {test['arms'][0]}.",
+            "reason": "Isolates the element named in the request; " + test["decision_rule"][:200]}
 
 
 def check_rationale(text: str, allowed: set[float]) -> tuple[str | None, str | None]:
@@ -425,11 +566,25 @@ def make_enricher(llm, prompts_dir: Path, dataset_root: Path, media_cache: Path 
                    changed=changed, chosen=cand["chosen"].strategy, allocations=cand["chosen"].allocations,
                    unallocated=cand["unallocated"], optimality=cand["optimality_claim"])
         rollout = sum(u for _, _, u in new_res["chosen"].allocations)
-        creative, n2 = check_creative(ds, req, pack, ans.creative_recommendations)
-        tests, n3 = check_test(req, ev, ans.proposed_tests, rollout)
+        want = asks(req)
+        recs_in, tests_in = ans.creative_recommendations, ans.proposed_tests
+        if not want["creative_or_test"] and (recs_in or tests_in):
+            notes.append(f"unrequested extras dropped ({len(recs_in)} creative, {len(tests_in)} tests): "
+                         "the question does not ask for a creative change or a test")
+            recs_in, tests_in = [], []
+        elif not want["test"] and tests_in:
+            notes.append(f"unrequested test dropped ({len(tests_in)}): the question asks for a creative change only")
+            tests_in = []
+        creative, n2 = check_creative(ds, req, pack, recs_in)
+        tests, n3 = check_test(req, ev, tests_in, rollout, comps, creative)
         notes += n2 + n3
+        if tests and not creative:
+            derived = derive_creative(pack, tests[0], tests_in[0], new_res)
+            if derived:
+                creative = [derived]
+                notes.append(f"creative recommendation derived from the proposed test for {derived['ad_variant_id']}")
         extra = [u for _, _, u in new_res["chosen"].allocations] + [new_res["unallocated"], rollout] + \
-                [v for t in tests for v in (t.get("estimated_cost_usd"), t.get("available_for_test_usd"))]
+            test_arithmetic(req, ev, rollout)
         rationale, err = check_rationale(ans.rationale, _allowed_numbers(pack, extra))
         if changed:
             # The model wrote its rationale for the original plan; describe the re-solved plan instead.
