@@ -6,6 +6,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+from .llm.control import redact
+
 
 def _safe(o: Any) -> Any:
     if isinstance(o, (set, frozenset)):
@@ -36,8 +38,8 @@ class Tracer:
         with p.open("w", encoding="utf-8", newline="\n") as f:
             f.write(json.dumps({"kind": "header", "case_id": self.case_id, "run_id": self.run_id},
                                ensure_ascii=False) + "\n")
-            for e in self.events:
-                f.write(json.dumps(e, ensure_ascii=False, default=_safe) + "\n")
+            for e in self.events:  # API keys are scrubbed from every line before it is written
+                f.write(redact(json.dumps(e, ensure_ascii=False, default=_safe)) + "\n")
         return p
 
 

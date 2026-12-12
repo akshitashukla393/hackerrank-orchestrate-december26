@@ -134,6 +134,14 @@ def analyze_comparisons(ds: Dataset, req: dict, ev: dict, tr: Tracer) -> list[di
             if (ad_a.get("media_path") or "") != (ad_b.get("media_path") or ""):
                 pa, pb = ad_a.get("media_path") or "", ad_b.get("media_path") or ""
                 varied.append("media attachment" if pa and pb else "video/image attached versus text only")
+            # Same video, different playback window (a different cut was served).
+            def _window(m):
+                segs = [s for d in m["deliveries"] for s in ds.segments(d, req["as_of"])]
+                return (min(s["segment_start_ms"] for s in segs), max(s["segment_end_ms"] for s in segs)) if segs else None
+            wa, wb = _window(A), _window(B)
+            same_media = (ad_a.get("media_path") or "") == (ad_b.get("media_path") or "") != ""
+            if same_media and wa and wb and (abs(wa[0] - wb[0]) > 50 or abs(wa[1] - wb[1]) > 50):
+                varied.append(f"video playback window ({mmss(wa[0])}-{mmss(wa[1])} vs {mmss(wb[0])}-{mmss(wb[1])})")
             sa, sb = ds.scopes.get(A["scope_ids"][0], {}), ds.scopes.get(B["scope_ids"][0], {})
             for k in ("region", "language", "os", "audience", "channel", "age_band"):
                 if sa.get(k) != sb.get(k):
@@ -286,18 +294,35 @@ def build_row(ds: Dataset, req: dict, tr: Tracer, llm_enricher=None) -> dict[str
            blocked=res["blocked"], chosen=res["chosen"].strategy, unallocated=res["unallocated"],
            optimality=res["optimality_claim"])
     comps = analyze_comparisons(ds, req, ev, tr)
-    creative: list[dict] = []
-    rationale = deterministic_rationale(req, ev, res)
+    det = _assemble(req, ev, res, comps, [], deterministic_rationale(req, ev, res))
+    errs = validate_row(det, budget)
+    if errs:
+        tr.log("validation", "row", errors=errs)
+        raise ValueError(f"{req['case_id']}: invalid deterministic row: {errs}")
+    row, source = det, "deterministic"
     if llm_enricher is not None:
-        enriched = llm_enricher(ds, req, ev, res, comps, tr)
+        try:
+            enriched = llm_enricher(ds, req, ev, res, comps, tr)
+        except Exception as e:  # noqa: BLE001 - enrichment can never break a case
+            tr.log("llm", "enricher_exception", error=repr(e)[:300])
+            enriched = None
         if enriched:
-            res = enriched.get("allocation", res)
-            comps = enriched.get("comparisons", comps)
-            creative = enriched.get("creative", creative)
-            rationale = enriched.get("rationale") or rationale
+            cand = _assemble(req, ev, enriched.get("allocation", res), enriched.get("comparisons", comps),
+                             enriched.get("creative") or [], enriched.get("rationale") or det["rationale"])
+            cerrs = validate_row(cand, budget)
+            if cerrs:
+                tr.log("validation", "llm_row_rejected", errors=cerrs)
+            else:
+                row, source = cand, "llm_enriched"
+    tr.log("validation", "row", errors=[], source=source)
+    tr.log("output", "row", row=row)
+    return row
+
+
+def _assemble(req: dict, ev: dict, res: dict, comps: list[dict], creative: list[dict], rationale: str) -> dict[str, str]:
     allocations = [{"ad_variant_id": a, "scope": {"scope_id": s}, "allocation_usd": num(u)}
                    for s, a, u in res["chosen"].allocations]
-    row = {
+    return {
         "case_id": req["case_id"],
         "allocations_json": dumps(allocations),
         "unallocated_budget_usd": str(num(res["unallocated"])),
@@ -305,11 +330,5 @@ def build_row(ds: Dataset, req: dict, tr: Tracer, llm_enricher=None) -> dict[str
         "creative_recommendations_json": dumps(creative),
         "comparisons_json": dumps([{k: v for k, v in c.items()} for c in comps]),
         "evidence_refs_json": dumps(evidence_refs(req, ev, res, comps)),
-        "rationale": rationale,
+        "rationale": " ".join(str(rationale).split()),
     }
-    errs = validate_row(row, budget)
-    tr.log("validation", "row", errors=errs)
-    if errs:
-        raise ValueError(f"{req['case_id']}: invalid row: {errs}")
-    tr.log("output", "row", row=row)
-    return row

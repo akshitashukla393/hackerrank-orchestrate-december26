@@ -1,0 +1,71 @@
+{
+  "model_default": "gemini-3.1-flash-lite",
+  "llm_scope": "all",
+  "n_requests_in_file": 500,
+  "cases_needing_model_call": 490,
+  "cases_deterministic_only": 10,
+  "selection_reasons": {
+    "question carries conditions or asks for an explanation": 193,
+    "question asks for a creative change or a test": 287,
+    "deterministic plan answers the question": 10,
+    "question is about what an ad shows": 8,
+    "completed comparisons need interpretation": 2
+  },
+  "visual": {
+    "cases_with_images": 106,
+    "assets": 211,
+    "images_or_frames": 471,
+    "asset_reasons": {
+      "funded in the deterministic plan": 93,
+      "arm of a completed comparison": 42,
+      "eligible campaign ad in this case": 38,
+      "named in the question": 38
+    }
+  },
+  "input_tokens_per_call": {
+    "mean": 2086,
+    "p90": 3715,
+    "max": 8330
+  },
+  "assumptions": {
+    "chars_per_token": 4.0,
+    "image_tokens": 560,
+    "image_tokens_note": "conservative: requests use media_resolution LOW (about 280 tokens per image on Gemini 3 models); 560 is the medium level",
+    "output_tokens_per_call": 650,
+    "thinking_tokens_per_call": 500,
+    "retry_overhead": 0.1,
+    "network_calls_made": 0
+  },
+  "expected_requests_incl_retries": 539,
+  "expected_input_tokens": 1124354,
+  "expected_output_tokens_incl_thinking": 619850,
+  "models": {
+    "gemini-3.1-flash-lite": {
+      "paid_equivalent_usd": 1.211,
+      "cost_per_call_usd": 0.00225,
+      "free_tier_assumed": {
+        "rpm": 15,
+        "tpm": 250000,
+        "rpd": 500
+      },
+      "free_tier_days_needed": 2,
+      "minutes_at_free_rpm": 35.9,
+      "free_tier_tpm_ok": true,
+      "note": null
+    },
+    "gemini-3.8-flash": {
+      "paid_equivalent_usd": 3.168,
+      "cost_per_call_usd": 0.00588,
+      "free_tier_assumed": {
+        "rpm": 5,
+        "tpm": 250000,
+        "rpd": 20
+      },
+      "free_tier_days_needed": 27,
+      "minutes_at_free_rpm": 107.8,
+      "free_tier_tpm_ok": true,
+      "note": "introductory price until 2026-12-31; 1.50 / 7.50 from 2027-01-01"
+    }
+  },
+  "prompt_version": "3d3d99ecaecf"
+}

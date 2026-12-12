@@ -1,0 +1,70 @@
+{
+  "model_default": "gemini-3.1-flash-lite",
+  "llm_scope": "deliverables",
+  "n_requests_in_file": 500,
+  "cases_needing_model_call": 297,
+  "cases_deterministic_only": 203,
+  "selection_reasons": {
+    "deterministic plan answers the question": 203,
+    "question asks for a creative change or a test": 287,
+    "question is about what an ad shows": 8,
+    "completed comparisons need interpretation": 2
+  },
+  "visual": {
+    "cases_with_images": 106,
+    "assets": 211,
+    "images_or_frames": 471,
+    "asset_reasons": {
+      "funded in the deterministic plan": 93,
+      "arm of a completed comparison": 42,
+      "eligible campaign ad in this case": 38,
+      "named in the question": 38
+    }
+  },
+  "input_tokens_per_call": {
+    "mean": 2468,
+    "p90": 5442,
+    "max": 8330
+  },
+  "assumptions": {
+    "chars_per_token": 4.0,
+    "image_tokens": 560,
+    "image_tokens_note": "conservative: requests use media_resolution LOW (about 280 tokens per image on Gemini 3 models); 560 is the medium level",
+    "output_tokens_per_call": 650,
+    "thinking_tokens_per_call": 500,
+    "retry_overhead": 0.1,
+    "network_calls_made": 0
+  },
+  "expected_requests_incl_retries": 327,
+  "expected_input_tokens": 806617,
+  "expected_output_tokens_incl_thinking": 375705,
+  "models": {
+    "gemini-3.1-flash-lite": {
+      "paid_equivalent_usd": 0.765,
+      "cost_per_call_usd": 0.00234,
+      "free_tier_assumed": {
+        "rpm": 15,
+        "tpm": 250000,
+        "rpd": 500
+      },
+      "free_tier_days_needed": 1,
+      "minutes_at_free_rpm": 21.8,
+      "free_tier_tpm_ok": true,
+      "note": null
+    },
+    "gemini-3.8-flash": {
+      "paid_equivalent_usd": 2.014,
+      "cost_per_call_usd": 0.00616,
+      "free_tier_assumed": {
+        "rpm": 5,
+        "tpm": 250000,
+        "rpd": 20
+      },
+      "free_tier_days_needed": 17,
+      "minutes_at_free_rpm": 65.4,
+      "free_tier_tpm_ok": true,
+      "note": "introductory price until 2026-12-31; 1.50 / 7.50 from 2027-01-01"
+    }
+  },
+  "prompt_version": "3d3d99ecaecf"
+}

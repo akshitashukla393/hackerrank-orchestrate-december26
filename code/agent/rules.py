@@ -106,7 +106,7 @@ def test_pricing(req: dict, ds: Dataset | None = None) -> dict[str, Any] | None:
             return {"per_arm_usd": _num(m.group(1)), "arms": 2,
                     "fees_usd": _num(m.group(2)) if m.group(2) else 0.0, "text": m.group(0)}
         m = re.search(rf"{MONEY} of media for each arm", t) or re.search(rf"media floor is {MONEY} for each arm", t) \
-            or re.search(rf"Media is {MONEY} per arm", t)
+            or re.search(rf"Media is {MONEY} per arm", t) or re.search(rf"{MONEY}[- ]per[- ]arm", t)
         if m:
             fee = re.search(rf"(?:setup|readout setup|one-time)[^.$]*?{MONEY}", t)
             return {"per_arm_usd": _num(m.group(1)), "arms": 2,

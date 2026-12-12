@@ -231,3 +231,20 @@ def test_milp_matches_brute_force_on_random_instances(builder):
                 best = max(best, val)
         assert res["chosen"].objective_value >= best - 1e-6
         assert res["proven_optimal"]
+
+
+def test_same_video_with_different_playback_window_is_not_single_element_credit():
+    """ab-test_127 serves one video to both arms but plays different windows, and its CTA differs too:
+    the result cannot be credited to the CTA alone."""
+    from pathlib import Path
+
+    from agent.data import Dataset
+    from agent.planner import analyze_comparisons, gather
+    from agent.trace import Tracer
+    root = Path(__file__).resolve().parents[2]
+    ds = Dataset(root / "dataset")
+    req = next(r for r in ds.load_requests(root / "dataset" / "marketing_requests.csv") if r["case_id"] == "case_127")
+    tr = Tracer(req["case_id"], "t")
+    comps = analyze_comparisons(ds, req, gather(ds, req, tr), tr)
+    c = next(c for c in comps if c["comparison_id"] == "ab-test_127")
+    assert any("playback window" in v for v in c["varied"]) and not c["isolates_single_element"]

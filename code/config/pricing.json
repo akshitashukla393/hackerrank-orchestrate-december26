@@ -1,0 +1,20 @@
+{
+  "note": "Paid-tier USD per 1M tokens (thinking tokens billed as output). Third-party readings gathered 2026-12-12 via web search because ai.google.dev was not reachable from the build environment; verify on the official pricing page and in AI Studio before relying on them. Free-tier limits are per project and reset at midnight Pacific.",
+  "checked_on": "2026-12-12",
+  "models": {
+    "gemini-3.1-flash-lite": {"input_per_mtok": 0.25, "output_per_mtok": 1.50,
+                              "free_tier": {"rpm": 15, "tpm": 250000, "rpd": 500}},
+    "gemini-3.8-flash": {"input_per_mtok": 0.75, "output_per_mtok": 3.75,
+                         "note": "introductory price until 2026-12-31; 1.50 / 7.50 from 2027-01-01",
+                         "free_tier": {"rpm": 5, "tpm": 250000, "rpd": 20}},
+    "fake-model": {"input_per_mtok": 0.0, "output_per_mtok": 0.0}
+  },
+  "estimate": {
+    "chars_per_token": 4.0,
+    "image_tokens": 560,
+    "image_tokens_note": "conservative: requests use media_resolution LOW (about 280 tokens per image on Gemini 3 models); 560 is the medium level",
+    "output_tokens_per_call": 650,
+    "thinking_tokens_per_call": 500,
+    "retry_overhead": 0.10
+  }
+}

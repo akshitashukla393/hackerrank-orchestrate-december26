@@ -1,12 +1,12 @@
 # Evaluation report: scored run (500 requests)
 
-- **generated_utc**: 2026-12-12T15:54:36Z
+- **generated_utc**: 2026-12-12T17:03:13Z
 - **requests**: marketing_requests.csv
 - **output evaluated**: output.csv
 - **rows**: 500 (missing 0, extra 0)
-- **traces**: traces, run 20261212T155433Z, llm_enabled=False
+- **traces**: traces, run 20261212T170304Z, llm_enabled=False
 - **evaluator**: deterministic re-derivation from dataset (no model calls)
-- **note**: Deterministic (no-LLM) Stage 2 build: proposed tests, creative recommendations and LLM-written rationale are not produced yet; usage_report.md is written in Stage 3/4.
+- **note**: Deterministic run (LLM provider none; no model calls). Stage 3 Gemini layer is implemented but no live call has been authorized yet; request-deliverable gaps (PARTIAL) are the cases the LLM layer is designed to fill.
 
 ## Summary
 
@@ -20,7 +20,7 @@
 | --- | ---: | ---: | ---: | ---: |
 | Format | 500 | 0 | 0 | 0 |
 | Evidence | 3500 | 0 | 0 | 0 |
-| Reasoning | 2358 | 142 | 0 | 0 |
+| Reasoning | 2362 | 138 | 0 | 0 |
 | Decision | 1500 | 0 | 0 | 0 |
 
 ### Most frequent issues
@@ -28,7 +28,6 @@
 | Status | Check | Cases |
 | --- | --- | ---: |
 | warn | request deliverables covered | 138 |
-| warn | comparisons and test designs | 4 |
 
 ## Verdict per case
 
@@ -105,7 +104,7 @@ Checks: Evidence (sources exist, cutoff, case scope, trace retrieval), Reasoning
 | case_123 | PARTIAL | 15/1/0 | [Reasoning] request deliverables covered: question asks for a creative edit/reference but none is given | 2:get_brief, 3:get_case_scopes, 5:get_pair_evidence, 6:get_pair_evidence, 7:get_pair_evidence, 8:get_ab_tests |
 | case_124 | PARTIAL | 15/1/0 | [Reasoning] request deliverables covered: question asks for a proposed test but none is given; question asks for a creative edit/reference but none is given | 2:get_brief, 3:get_case_scopes, 5:get_pair_evidence, 6:get_pair_evidence, 7:get_pair_evidence, 8:get_ab_tests |
 | case_126 | PARTIAL | 15/1/0 | [Reasoning] request deliverables covered: question asks for a proposed test but none is given; question asks for a creative edit/reference but none is given | 2:get_brief, 3:get_case_scopes, 5:get_pair_evidence, 6:get_pair_evidence, 7:get_pair_evidence, 8:get_ab_tests |
-| case_127 | PARTIAL | 14/2/0 | [Reasoning] comparisons and test designs: ab-test_127 credits a single element but the test record reports several changes ('also reports a CTA difference'); [Reasoning] request deliverables covered: question asks for a proposed test but none is given; question asks for a creative edit/reference but none is given | 2:get_brief, 3:get_case_scopes, 5:get_pair_evidence, 6:get_pair_evidence, 7:get_pair_evidence, 8:get_ab_tests |
+| case_127 | PARTIAL | 15/1/0 | [Reasoning] request deliverables covered: question asks for a proposed test but none is given; question asks for a creative edit/reference but none is given | 2:get_brief, 3:get_case_scopes, 5:get_pair_evidence, 6:get_pair_evidence, 7:get_pair_evidence, 8:get_ab_tests |
 | case_128 | PASS | 16/0/0 | All 16 checks passed. | 2:get_brief, 3:get_case_scopes, 5:get_pair_evidence, 6:get_pair_evidence, 7:get_pair_evidence, 8:get_ab_tests |
 | case_129 | PASS | 16/0/0 | All 16 checks passed. | 2:get_brief, 3:get_case_scopes, 5:get_pair_evidence, 6:get_pair_evidence, 7:get_ab_tests, 8:get_video_segments |
 | case_131 | PASS | 16/0/0 | All 16 checks passed. | 2:get_brief, 3:get_case_scopes, 5:get_pair_evidence, 6:get_pair_evidence, 7:get_pair_evidence, 8:get_ab_tests |
@@ -204,7 +203,7 @@ Checks: Evidence (sources exist, cutoff, case scope, trace retrieval), Reasoning
 | case_245 | PASS | 16/0/0 | All 16 checks passed. | 2:get_brief, 3:get_case_scopes, 5:get_pair_evidence, 6:get_pair_evidence, 7:get_pair_evidence, 8:get_ab_tests |
 | case_246 | PARTIAL | 15/1/0 | [Reasoning] request deliverables covered: question asks for a proposed test but none is given; question asks for a creative edit/reference but none is given | 2:get_brief, 3:get_case_scopes, 5:get_pair_evidence, 6:get_pair_evidence, 7:get_pair_evidence, 8:get_ab_tests |
 | case_247 | PASS | 16/0/0 | All 16 checks passed. | 2:get_brief, 3:get_case_scopes, 5:get_pair_evidence, 6:get_pair_evidence, 7:get_pair_evidence, 8:get_ab_tests |
-| case_249 | PARTIAL | 14/2/0 | [Reasoning] comparisons and test designs: ab-test_249 credits a single element but the test record reports several changes ('also reports a CTA difference'); [Reasoning] request deliverables covered: question asks for a proposed test but none is given; question asks for a creative edit/reference but none is given | 2:get_brief, 3:get_case_scopes, 5:get_pair_evidence, 6:get_pair_evidence, 7:get_pair_evidence, 8:get_pair_evidence |
+| case_249 | PARTIAL | 15/1/0 | [Reasoning] request deliverables covered: question asks for a proposed test but none is given; question asks for a creative edit/reference but none is given | 2:get_brief, 3:get_case_scopes, 5:get_pair_evidence, 6:get_pair_evidence, 7:get_pair_evidence, 8:get_pair_evidence |
 | case_250 | PARTIAL | 15/1/0 | [Reasoning] request deliverables covered: question asks for a creative edit/reference but none is given | 2:get_brief, 3:get_case_scopes, 5:get_pair_evidence, 6:get_pair_evidence, 7:get_pair_evidence, 8:get_ab_tests |
 | case_251 | PASS | 16/0/0 | All 16 checks passed. | 2:get_brief, 3:get_case_scopes, 5:get_pair_evidence, 6:get_pair_evidence, 7:get_pair_evidence, 8:get_ab_tests |
 | case_253 | PASS | 16/0/0 | All 16 checks passed. | 2:get_brief, 3:get_case_scopes, 5:get_pair_evidence, 6:get_pair_evidence, 7:get_ab_tests, 8:get_video_segments |
@@ -323,7 +322,7 @@ Checks: Evidence (sources exist, cutoff, case scope, trace retrieval), Reasoning
 | case_391 | PARTIAL | 15/1/0 | [Reasoning] request deliverables covered: question asks for a proposed test but none is given; question asks for a creative edit/reference but none is given | 2:get_brief, 3:get_case_scopes, 5:get_pair_evidence, 6:get_pair_evidence, 7:get_pair_evidence, 8:get_ab_tests |
 | case_392 | PARTIAL | 15/1/0 | [Reasoning] request deliverables covered: question asks for a proposed test but none is given; question asks for a creative edit/reference but none is given | 2:get_brief, 3:get_case_scopes, 5:get_pair_evidence, 6:get_pair_evidence, 7:get_ab_tests, 8:get_video_segments |
 | case_393 | PARTIAL | 15/1/0 | [Reasoning] request deliverables covered: question asks for a creative edit/reference but none is given | 2:get_brief, 3:get_case_scopes, 5:get_pair_evidence, 6:get_pair_evidence, 7:get_pair_evidence, 8:get_ab_tests |
-| case_394 | PARTIAL | 14/2/0 | [Reasoning] comparisons and test designs: ab-test_394 credits a single element but the test record reports several changes ('also reports a CTA difference'); [Reasoning] request deliverables covered: question asks for a proposed test but none is given; question asks for a creative edit/reference but none is given | 2:get_brief, 3:get_case_scopes, 5:get_pair_evidence, 6:get_pair_evidence, 7:get_pair_evidence, 8:get_pair_evidence |
+| case_394 | PARTIAL | 15/1/0 | [Reasoning] request deliverables covered: question asks for a proposed test but none is given; question asks for a creative edit/reference but none is given | 2:get_brief, 3:get_case_scopes, 5:get_pair_evidence, 6:get_pair_evidence, 7:get_pair_evidence, 8:get_pair_evidence |
 | case_395 | PASS | 16/0/0 | All 16 checks passed. | 2:get_brief, 3:get_case_scopes, 5:get_pair_evidence, 6:get_pair_evidence, 7:get_pair_evidence, 8:get_ab_tests |
 | case_396 | PASS | 16/0/0 | All 16 checks passed. | 2:get_brief, 3:get_case_scopes, 5:get_pair_evidence, 6:get_pair_evidence, 7:get_pair_evidence, 8:get_ab_tests |
 | case_397 | PARTIAL | 15/1/0 | [Reasoning] request deliverables covered: question asks for a proposed test but none is given; question asks for a creative edit/reference but none is given | 2:get_brief, 3:get_case_scopes, 5:get_pair_evidence, 6:get_pair_evidence, 7:get_pair_evidence, 8:get_ab_tests |
@@ -511,7 +510,7 @@ Checks: Evidence (sources exist, cutoff, case scope, trace retrieval), Reasoning
 | case_609 | PASS | 16/0/0 | All 16 checks passed. | 2:get_brief, 3:get_case_scopes, 5:get_pair_evidence, 6:get_pair_evidence, 7:get_ab_tests, 8:get_video_segments |
 | case_610 | PASS | 16/0/0 | All 16 checks passed. | 2:get_brief, 3:get_case_scopes, 5:get_pair_evidence, 6:get_pair_evidence, 7:get_pair_evidence, 8:get_ab_tests |
 | case_611 | PASS | 16/0/0 | All 16 checks passed. | 2:get_brief, 3:get_case_scopes, 5:get_pair_evidence, 6:get_pair_evidence, 7:get_pair_evidence, 8:get_pair_evidence |
-| case_612 | PARTIAL | 14/2/0 | [Reasoning] comparisons and test designs: ab-test_612 credits a single element but the test record reports several changes ('also reports a CTA difference'); [Reasoning] request deliverables covered: question asks for a proposed test but none is given; question asks for a creative edit/reference but none is given | 2:get_brief, 3:get_case_scopes, 5:get_pair_evidence, 6:get_pair_evidence, 7:get_pair_evidence, 8:get_ab_tests |
+| case_612 | PARTIAL | 15/1/0 | [Reasoning] request deliverables covered: question asks for a proposed test but none is given; question asks for a creative edit/reference but none is given | 2:get_brief, 3:get_case_scopes, 5:get_pair_evidence, 6:get_pair_evidence, 7:get_pair_evidence, 8:get_ab_tests |
 | case_613 | PARTIAL | 15/1/0 | [Reasoning] request deliverables covered: question asks for a creative edit/reference but none is given | 2:get_brief, 3:get_case_scopes, 5:get_pair_evidence, 6:get_pair_evidence, 7:get_pair_evidence, 8:get_ab_tests |
 | case_614 | PASS | 16/0/0 | All 16 checks passed. | 2:get_brief, 3:get_case_scopes, 5:get_pair_evidence, 6:get_pair_evidence, 7:get_pair_evidence, 8:get_ab_tests |
 | case_617 | PASS | 16/0/0 | All 16 checks passed. | 2:get_brief, 3:get_case_scopes, 5:get_pair_evidence, 6:get_pair_evidence, 7:get_ab_tests, 8:get_video_segments |
