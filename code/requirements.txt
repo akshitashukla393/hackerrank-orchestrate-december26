@@ -1,0 +1,5 @@
+anthropic>=0.40
+scipy>=1.11
+numpy>=1.26
+pillow>=10
+pytest>=8
