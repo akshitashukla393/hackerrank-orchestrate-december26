@@ -366,7 +366,15 @@ def check_creative(ds, req, pack, recs: list[CreativeRec]) -> tuple[list[dict], 
                 if not is_video:
                     notes.append(f"{r.ad_variant_id}: timestamp dropped (ad has no video)"); ref = ""; ts = []
                 elif ends and max(ts) > max(ends) + 50:
-                    notes.append(f"{r.ad_variant_id}: timestamp {ref} dropped (beyond the reported video)"); ref = ""; ts = []
+                    cited = next((s for s in pack["video_segments"] if s["id"] == r.source_id
+                                  and s["ad_id"] == r.ad_variant_id), None)
+                    if cited:   # mis-written time (e.g. "03:00" for 3 s): the cited segment is the evidence
+                        new_ref = f"{_fmt_ts(cited['start_ms'])}–{_fmt_ts(cited['end_ms'])}"
+                        notes.append(f"{r.ad_variant_id}: timestamp {ref} beyond the reported video; rebuilt as "
+                                     f"{new_ref} from the cited segment {cited['id']}")
+                        ref, ts = new_ref, [cited["start_ms"], cited["end_ms"]]
+                    else:
+                        notes.append(f"{r.ad_variant_id}: timestamp {ref} dropped (beyond the reported video)"); ref = ""; ts = []
                 elif _canonical_span(ref) and _TS_SPAN.fullmatch(ref.strip().strip('"')):
                     ref = _canonical_span(ref)          # pure timestamp -> worked-example format
                 if ref and ts and ts[0] == 0 and ASK_OPENING.search(req["question"]):
@@ -450,7 +458,8 @@ def check_test(req, ev, tests: list[ProposedTest], rollout: float, comps: list[d
                 notes.append(f"generic test variable {varied[0]!r} replaced by the specific element {specific[0]!r}")
                 varied = [specific[0]]
             else:
-                notes.append(f"test variable {varied[0]!r} is generic; no specific element was identified")
+                notes.append(f"proposed test dropped: test variable {varied[0]!r} is generic and no specific "
+                             "element was identified"); continue
         err = isolation_error(req, comps or [], " ".join(varied + arms))
         if err:
             notes.append("proposed test dropped: " + err); continue
@@ -494,6 +503,23 @@ def derive_creative(pack: dict, test: dict, raw: "ProposedTest", res: dict) -> d
     return {"ad_variant_id": ad, "element": test["varied"][0],
             "proposed_change": f"Test {test['arms'][1]} against {test['arms'][0]}.",
             "reason": "Isolates the element named in the request; " + test["decision_rule"][:200]}
+
+
+def contradicted_by_rejected(proposed: list, accepted: list, ev: dict, res: dict, rationale: str) -> str | None:
+    """A rejected constraint that would have blocked a placement which passes the client's limits, whose target
+    the final plan funds and the rationale names: the rationale was written for a plan that is not booked."""
+    acc = {id(c) for c in accepted}
+    funded = {(s, a) for s, a, u in res["chosen"].allocations if u > 0}
+    text = rationale.lower()
+    for c in proposed:
+        if id(c) in acc or not _blocks_fundable(c, ev):
+            continue
+        hit = [(s, a) for s, a in funded if (c.scope_id in (None, s)) and (c.ad_id in (None, a))
+               and (c.scope_id or c.ad_id)]
+        for s, a in hit:
+            if (c.ad_id and c.ad_id.lower() in text) or (c.scope_id and c.scope_id.lower() in text):
+                return f"{a} in {s}"
+    return None
 
 
 def check_rationale(text: str, allowed: set[float]) -> tuple[str | None, str | None]:
@@ -592,6 +618,12 @@ def make_enricher(llm, prompts_dir: Path, dataset_root: Path, media_cache: Path 
                 f"Per the request, {c.reason.rstrip('.')}." for c in ok if c.reason)[:600]
         elif err:
             notes.append(err)
+        if rationale and not changed:
+            bad = contradicted_by_rejected(ans.constraints, ok, ev, new_res, rationale)
+            if bad:
+                notes.append(f"rationale replaced: it relies on a rejected constraint blocking {bad}, "
+                             "which the plan funds")
+                rationale = None
         src = "deterministic+llm_reasons" if changed else "llm" if rationale else "deterministic (llm rationale rejected)"
         tr.log("llm_validation", "case_reasoning", rejected=notes, creative_kept=len(creative), tests_kept=len(tests),
                constraints_accepted=len(ok), allocation_changed=changed, rationale=src)

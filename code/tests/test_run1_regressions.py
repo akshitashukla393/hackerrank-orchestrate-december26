@@ -438,3 +438,62 @@ def test_new_prompt_version_misses_the_cache(real, tmp_path):
     assert run("v1") == 1
     assert run("v1") == 0           # same prompt version: served from cache
     assert run("v2") == 1           # prompt changed: old entry is not reused
+
+
+# ----------------------------------------------------------------------------- run-2 findings (validation only)
+@pytest.mark.parametrize("cid,bad,seg,ref", [("case_01", "03:00–04:00", "video-segment_02", "00:03–00:04"),
+                                             ("case_34", "04:00–07:08", "video-segment_473", "00:04–00:07.8")])
+def test_miswritten_timestamp_is_rebuilt_from_the_cited_segment(real, tmp_path, cid, bad, seg, ref):
+    ds, idx, reqs = real
+    req = reqs[cid]
+    rec = {"ad_variant_id": "ad_13", "element": "opening shot", "reference": bad, "source_id": seg,
+           "proposed_change": "Move the stronger later shot to the opening."}
+    row, events, _ = _run(ds, req, _answer(creative_recommendations=[rec], proposed_tests=[EXTRA_TEST]), tmp_path)
+    out = json.loads(row["creative_recommendations_json"])[0]
+    assert out["reference"] == ref and out["source_id"] == seg
+    assert any("rebuilt as" in n for n in _validation(events)["rejected"])
+    assert _no_fail(ds, idx, req, row, events)
+
+
+def test_out_of_range_timestamp_without_valid_cited_segment_is_still_dropped(real, tmp_path):
+    ds, _, reqs = real
+    rec = {"ad_variant_id": "ad_13", "element": "opening shot", "reference": "03:00–04:00",
+           "source_id": "video-segment_999", "proposed_change": "Move it."}
+    row, _, _ = _run(ds, reqs["case_01"], _answer(creative_recommendations=[rec]), tmp_path)
+    assert "reference" not in json.loads(row["creative_recommendations_json"])[0]
+
+
+CASE25_LIVE_RATIONALE = ("The West Coast reviewer's decision to treat a 94% verification rate as a rejection disqualifies "
+                         "ad_113, which was the only eligible ad in scope_94. Consequently, no spend can be allocated.")
+
+
+def test_rationale_relying_on_rejected_blocking_constraint_is_replaced(real, tmp_path):
+    ds, idx, reqs = real
+    req = reqs["case_25"]
+    c = {"kind": "exclude_pair", "scope_id": "scope_94", "ad_id": "ad_113", "quote": CASE25_QUOTE, "reason": "x"}
+    row, events, _ = _run(ds, req, _answer(constraints=[c], rationale=CASE25_LIVE_RATIONALE), tmp_path)
+    det = _det(ds, req)
+    assert row["rationale"] == det["rationale"] and row["allocations_json"] == det["allocations_json"]
+    assert any("rationale replaced" in n for n in _validation(events)["rejected"])
+    assert _no_fail(ds, idx, req, row, events)
+
+
+def test_rationale_kept_when_rejected_constraint_is_not_relied_on(real, tmp_path):
+    ds, _, reqs = real
+    req = reqs["case_25"]
+    c = {"kind": "exclude_pair", "scope_id": "scope_94", "ad_id": "ad_113", "quote": CASE25_QUOTE, "reason": "x"}
+    text = "Fund the West Coast placement; a result exactly at the floor passes the operator."
+    row, _, _ = _run(ds, req, _answer(constraints=[c], rationale=text), tmp_path)
+    assert row["rationale"] == text
+
+
+def test_generic_only_test_variable_is_rejected(real, tmp_path):
+    ds, idx, reqs = real
+    req = reqs["case_30"]
+    rec = {"ad_variant_id": "ad_135", "element": "copy", "proposed_change": "Review demos, not diffs."}
+    test = {"arms": ["ad_135", "ad_137"], "varied": ["copy"], "held_fixed": ["cta", "media"],
+            "decision_rule": "Adopt the variant with the lower cost per outcome if failures stay at or below 16%."}
+    row, events, _ = _run(ds, req, _answer(creative_recommendations=[rec], proposed_tests=[test]), tmp_path)
+    assert _proposed(row) == []
+    assert any("generic and no specific element" in n for n in _validation(events)["rejected"])
+    assert _no_fail(ds, idx, req, row, events)
