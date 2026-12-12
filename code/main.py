@@ -82,6 +82,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--llm-scope", choices=["all", "deliverables"], default=os.environ.get("LLM_SCOPE", "all"),
                     help="all: every case whose question needs interpretation; deliverables: only creative/test/"
                          "visual/comparison questions (fewer calls)")
+    ap.add_argument("--check-model", action="store_true",
+                    help="with --allow-api: one models.get request for the Gemini model (no generation), then exit")
     ap.add_argument("--estimate", action="store_true", help="offline token/cost estimate and exit (no network)")
     ap.add_argument("--estimate-out", default=None, help="also write the estimate JSON here")
     ap.add_argument("--workers", type=int, default=int(os.environ.get("AGENT_WORKERS", "4")))
@@ -109,6 +111,21 @@ def main(argv: list[str] | None = None) -> int:
             Path(args.estimate_out).write_text(txt + "\n", encoding="utf-8")
         print(txt)
         return 0
+    if args.check_model:
+        if not args.allow_api:
+            print("refusing to start: --check-model contacts the Gemini API; pass --allow-api", file=sys.stderr)
+            return 2
+        from agent.llm.base import ProviderError
+        from agent.llm.gemini import GeminiProvider
+        model = args.model or os.environ.get("GEMINI_MODEL") or "gemini-3.1-flash-lite"
+        try:
+            info = GeminiProvider(model).check_model()
+            print(redact(json.dumps({"requested_model": model, "available": True, **info}, indent=2, default=str)))
+            return 0
+        except ProviderError as e:
+            print(redact(json.dumps({"requested_model": model, "available": False, "error_kind": e.kind,
+                                     "error": e.message}, indent=2)))
+            return 3
     provider = "none" if args.no_llm else args.llm
     try:
         llm = LLM.from_config(provider, allow_api=args.allow_api, model=args.model, max_calls=args.max_calls,

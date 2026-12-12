@@ -500,3 +500,33 @@ def test_estimate_is_offline_and_covers_all_cases(real, monkeypatch):
     assert est["n_requests_in_file"] == len(reqs)
     assert est["cases_needing_model_call"] + est["cases_deterministic_only"] == len(reqs)
     assert est["models"]["gemini-3.1-flash-lite"]["paid_equivalent_usd"] > 0
+
+
+# ----------------------------------------------------------------------------- pilot safety
+def test_max_attempts_one_never_retries(monkeypatch):
+    prov, models, sleeps = _gemini([gerrors.ServerError(503, {"error": {"code": 503, "message": "busy"}}),
+                                    _resp(_answer())], max_attempts=1)
+    with pytest.raises(ProviderError) as e:
+        prov.generate_json("s", [Part.t("x")], {}, case_id="c", purpose="p")
+    assert e.value.kind == "server" and models.calls == 1 and sleeps == []
+    monkeypatch.setenv("GEMINI_MAX_ATTEMPTS", "1")
+    llm = LLM.from_config("gemini", allow_api=True, gemini_client=object(), cache_dir=None)
+    assert llm.provider.max_attempts == 1
+
+
+def test_check_model_is_metadata_only_and_needs_allow_api(monkeypatch, capsys, tmp_path):
+    class Models:
+        gen = 0
+
+        def get(self, *, model):
+            return pytypes.SimpleNamespace(name=f"models/{model}", display_name="Lite", version="001",
+                                           input_token_limit=1000, output_token_limit=100,
+                                           supported_actions=["generateContent"], thinking=True)
+
+        def generate_content(self, **k):
+            Models.gen += 1
+    monkeypatch.setattr(GeminiProvider, "_get_client", lambda self: pytypes.SimpleNamespace(models=Models()))
+    assert agent_main.main(["--check-model", "--model", "m1", "--out", str(tmp_path / "o.csv")]) == 2
+    assert agent_main.main(["--check-model", "--allow-api", "--model", "m1", "--out", str(tmp_path / "o.csv")]) == 0
+    out = capsys.readouterr().out
+    assert '"available": true' in out and "models/m1" in out and Models.gen == 0 and not (tmp_path / "o.csv").exists()

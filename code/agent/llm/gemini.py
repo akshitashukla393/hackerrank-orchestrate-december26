@@ -129,6 +129,19 @@ class GeminiProvider:
         base = 2.0 if err.kind != "rate_limited" else 10.0
         return min(self.max_wait_s, base * (2 ** (attempt - 1)) + self.rng.uniform(0, 1))
 
+    # -- model availability (metadata request; not a generation call) ------------------------------
+    def check_model(self) -> dict:
+        """One ``models.get`` request. Returns the model's published metadata or raises ProviderError."""
+        try:
+            m = self._get_client().models.get(model=self.model)
+        except ProviderError:
+            raise
+        except Exception as e:  # noqa: BLE001
+            raise classify(e) from None
+        return {k: getattr(m, k, None) for k in ("name", "display_name", "version", "input_token_limit",
+                                                 "output_token_limit", "supported_actions", "thinking",
+                                                 "temperature", "max_temperature")}
+
     # -- call -------------------------------------------------------------------------------------
     def generate_json(self, system: str, parts: list[Part], schema: dict, *, case_id: str, purpose: str) -> LLMResult:  # noqa: ARG002
         client = self._get_client()

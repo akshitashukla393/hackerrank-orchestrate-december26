@@ -84,7 +84,8 @@ class LLM:
         prov = GeminiProvider(model, client=gemini_client,
                               thinking_level=os.environ.get("GEMINI_THINKING_LEVEL", "low") or None,
                               media_resolution=os.environ.get("GEMINI_MEDIA_RESOLUTION", "low") or None,
-                              timeout_s=float(os.environ.get("GEMINI_TIMEOUT_S", "90")))
+                              timeout_s=float(os.environ.get("GEMINI_TIMEOUT_S", "90")),
+                              max_attempts=max(1, int(os.environ.get("GEMINI_MAX_ATTEMPTS", "4"))))
         cfg.update({"model": model, "rpm": rpm, "daily_limit": int(daily) if daily else None, "max_calls": max_calls,
                     "thinking_level": prov.thinking_level, "media_resolution": prov.media_resolution,
                     "timeout_s": prov.timeout_s, "max_attempts": prov.max_attempts})
