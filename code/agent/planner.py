@@ -138,6 +138,15 @@ def analyze_comparisons(ds: Dataset, req: dict, ev: dict, tr: Tracer) -> list[di
             for k in ("region", "language", "os", "audience", "channel", "age_band"):
                 if sa.get(k) != sb.get(k):
                     varied.append(f"{k} ({sa.get(k)} vs {sb.get(k)})")
+        # The A/B record itself can state that one asset changed in several ways, or that an extra
+        # difference (e.g. CTA) was reported at handoff; then no single element can be credited.
+        text = " ".join(sorted({r["changed_element"] for r in rows}))
+        m = re.search(r"changed in both ([^.]+?) and ([^.]+?)\.", text)
+        if m:
+            base = varied[0] if varied else "creative"
+            varied = [f"{base}: {m.group(1).strip()}", f"{base}: {m.group(2).strip()}"] + varied[1:]
+        if re.search(r"also reports a (\w+) difference", text) and not any("CTA" in x for x in varied):
+            varied.append("reported " + re.search(r"also reports a (\w+) difference", text).group(1) + " difference")
         if not varied:
             varied = ["no difference found in the served catalog records"]
         isolates = len(varied) == 1
