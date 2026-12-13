@@ -1,24 +1,37 @@
 # Usage report
 
-- Run id: `20261212T170304Z`; requests file: `dataset/marketing_requests.csv`; rows written: 500/500; errors: 0
-- Provider: `none`; model: `none`; prompt version: `3d3d99ecaecf`; git commit: `6048921f2957`; dataset fingerprint: `ce07a038deb0a43e over 43 files`
-- Config: `{"allow_api": false, "cache_dir": "code/.cache/llm", "llm_scope": "all", "max_calls": null, "provider": "none", "workers": 4}`
+- Run id: `20261212T193954Z`; requests file: `dataset/marketing_requests.csv`; rows written: 500/500; errors: 0
+- Provider: `gemini`; model: `gemini-3.1-flash-lite`; prompt version: `d6a2f91851b1`; git commit: `7c9f3a8b58fd`; dataset fingerprint: `ce07a038deb0a43e over 43 files`
+- Config: `{"allow_api": true, "cache_dir": "code/.cache/llm", "llm_scope": "all", "max_calls": 85, "provider": "gemini", "workers": 2}`
 
 ## Actual model usage (from provider usage metadata)
 
-No model calls were made in this run (provider `none`, or every case was deterministic). Token usage and cost are therefore 0.
+| model | fresh calls | cached calls | failed calls | input tok | output tok | thinking tok | images | paid-equivalent USD |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| gemini-3.1-flash-lite | 76 | 413 | 1 | 150,134 | 13,562 | 17,364 | 463 | 0.0839 |
 
-Per-case LLM status: disabled=500
+Total paid-equivalent cost of fresh calls: **$0.0839** ($0.00110 per successful call). Cached calls reuse an earlier response and cost nothing; their original token counts are shown separately below. Free-tier calls are billed $0; the paid-equivalent figure is what the same tokens would cost on the paid tier.
 
-## Offline estimate for the full request file (no network calls; not actual usage)
+Cached responses reused: 413 (original tokens: input 980,630, output+thinking 273,305).
 
-- Scope `all`: 490 of 500 cases need a model call; 10 are answered deterministically. Visual input for 106 cases (211 assets, 471 images/frames).
-- Input tokens per call: mean 2,086, p90 3,715, max 8,330.
-- Expected with 10% retry overhead: 539 requests, 1,124,354 input tokens, 619,850 output tokens incl. thinking.
+Failed or skipped calls by kind: server=1
 
-| model | paid-equivalent USD | per call | assumed free tier (RPM/RPD) | free-tier days | minutes at free RPM |
-|---|---:|---:|---|---:|---:|
-| gemini-3.1-flash-lite | 1.211 | 0.00225 | 15/500 | 2 | 35.9 |
-| gemini-3.8-flash | 3.168 | 0.00588 | 5/20 | 27 | 107.8 |
+Per-case LLM status: cached=412, fallback:server=1, not_needed=11, ok=76
 
-Assumptions: {"chars_per_token": 4.0, "image_tokens": 560, "image_tokens_note": "conservative: requests use media_resolution LOW (about 280 tokens per image on Gemini 3 models); 560 is the medium level", "output_tokens_per_call": 650, "thinking_tokens_per_call": 500, "retry_overhead": 0.1, "network_calls_made": 0}. Prices: Paid-tier USD per 1M tokens (thinking tokens billed as output). Third-party readings gathered 2026-12-12 via web search because ai.google.dev was not reachable from the build environment; verify on the official pricing page and in AI Studio before relying on them. Free-tier limits are per project and reset at midnight Pacific.
+## Full submitted run across three invocations
+
+The submitted `output.csv` was produced by one command, run three times. The response cache let each invocation reuse every earlier answer, so later invocations only sent the cases still on fallback. The table above covers the last invocation; this section totals all three. Per-call records come from each invocation's `llm_calls.jsonl`.
+
+| invocation | requests sent to Gemini | ok | server errors | quota refusals sent | not sent (local limit / quota breaker) | reused from cache |
+|---|---:|---:|---:|---:|---:|---:|
+| 1. full run, stopped at the local daily limit of 450 | 381 | 379 | 2 | 0 | 109 | 0 |
+| 2. same-day resume, stopped by Google quota (429) | 35 | 34 | 0 | 1 | 76 | 379 |
+| 3. resume with a key from a second Google project | 77 | 76 | 1 | 0 | 0 | 413 |
+| **total** | **493** | **489** | **3** | **1** | | |
+
+- Tokens over all fresh calls: input **1,130,764**, output **109,870**, thinking **194,361** (images: 463 across 106 cases).
+- Paid-equivalent cost: 1,130,764 × $0.25/M + (109,870 + 194,361) × $1.50/M = **$0.7390**. Prices are in `code/config/pricing.json`.
+- Calls were made on the free tier, with no billing enabled. Billing status is the account owner's setting.
+- Final row sources: 488 Gemini-enriched rows, 1 deterministic fallback (case_547, request timed out and not retried), and 11 cases that need no model call.
+- The model changed no allocation: Python computes all allocations. 19 Gemini rows kept the deterministic rationale because the model's text failed validation.
+- Not included: development runs before the submitted run. Those were a 1-case pilot and two 37-case sample runs, 69 calls in all, about $0.17 paid-equivalent.

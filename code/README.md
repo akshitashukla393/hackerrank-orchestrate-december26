@@ -73,3 +73,27 @@ Tests (offline): `python3 -m pytest -q code/tests`.
 - The model output can vary slightly between fresh runs. The allocations do not: Python computes them, and they
   only change through validated constraints.
 - The API key is read only from the environment and redacted from traces, manifests and reports.
+
+## Submitted run
+
+The submitted `output.csv` comes from the Gemini command above (`gemini-3.1-flash-lite`, prompt version
+`d6a2f91851b1`), run with:
+
+```bash
+GEMINI_MAX_ATTEMPTS=1 GEMINI_RPM=10 GEMINI_DAILY_LIMIT=450 python3 code/main.py --llm gemini --allow-api \
+  --model gemini-3.1-flash-lite --out output.csv --traces code/traces --workers 2
+```
+
+- The free-tier daily quota ran out before every case was done. The same command was run again twice; the second
+  time used `--max-calls 85` and a key from another Google project.
+- Each rerun took every earlier answer from the cache and called the model only for cases still on deterministic
+  fallback.
+- Result: 488 Gemini-enriched rows, 1 deterministic fallback (a timed-out request), and 11 cases that need no model
+  call.
+- Evaluator: 473 PASS / 27 PARTIAL / 0 FAIL. The PARTIALs are requests for a proposed test where no test passed
+  validation.
+- Totals across the three invocations: 493 requests, about $0.74 paid-equivalent. See
+  `evaluation/usage_report.md`.
+- `traces/` holds the scored per-case traces, `run_manifest.json` and `llm_calls.jsonl` of the final invocation.
+- A fresh rerun without the cache can produce slightly different creative text, tests and rationales. Allocations,
+  metrics and test costs are computed in Python and do not change.
